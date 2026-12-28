@@ -109,6 +109,32 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                     return@launch
                 }
 
+                // A marker file is a machine-readable completion signal: when present, this
+                // reminder is silent and no audio/TTS/notification is started.
+                if (ReminderConditionGate.isSatisfied(context, reminderId)) {
+                    FileLogger.log("AUTOMATION: Condition marker found for reminder $reminderId; suppressing alert")
+                    scheduler.cancel(reminder)
+                    val fired = reminder.copy(
+                        lastFiredAt = now,
+                        snoozeUntil = null,
+                        pendingFollowUpAt = null
+                    )
+                    val next = if (reminder.recurrenceType != RecurrenceType.NONE && !isFollowUpTrigger) {
+                        val advanced = RecurrenceUtils.updateForNextOccurrence(fired)
+                        val nextTrigger = RecurrenceUtils.computeNextTrigger(advanced, now)
+                        if (nextTrigger != null) {
+                            advanced.copy(nextTriggerAt = nextTrigger)
+                        } else {
+                            advanced.copy(isCompleted = true, completedAt = now)
+                        }
+                    } else {
+                        fired.copy(isCompleted = true, completedAt = now)
+                    }
+                    repository.updateReminder(next)
+                    if (!next.isCompleted) scheduler.schedule(next)
+                    return@launch
+                }
+
                 val delay = now - scheduledTime
                 val graceWindow = getGraceWindow(reminder.recurrenceType, reminder.recurrenceJson)
                 val isLate = delay > graceWindow
