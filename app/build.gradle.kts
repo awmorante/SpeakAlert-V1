@@ -126,6 +126,7 @@ dependencies {
 
     // WorkManager (for boot-time alarm rescheduling outside BOOT_COMPLETED context)
     implementation("androidx.work:work-runtime-ktx:2.9.0")
+    implementation("androidx.documentfile:documentfile:1.0.1")
 
     // Wear OS connectivity detection from phone app
     implementation("com.google.android.gms:play-services-wearable:18.2.0")
