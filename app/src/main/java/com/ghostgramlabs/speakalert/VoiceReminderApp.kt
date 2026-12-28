@@ -27,6 +27,7 @@ class VoiceReminderApp : Application() {
         container = AppContainerImpl(this)
         // Keep a private backup of active reminders and their audio every two hours.
         com.ghostgramlabs.speakalert.alarm.SpeakAlertAutoBackupWorker.ensureScheduled(this)
+        com.ghostgramlabs.speakalert.automation.AutomationSyncWorker.ensureScheduled(this)
         // Clock style is read from widgets, notifications and pure formatters, so seed the
         // shared holder before any UI renders.
         com.ghostgramlabs.speakalert.util.TimeFormat.initialize(
