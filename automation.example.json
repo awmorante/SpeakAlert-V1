@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "tasks": [
+    {
+      "id": "daily-backup",
+      "name": "Copia de recordatorios",
+      "enabled": true,
+      "intervalMinutes": 120,
+      "action": "BACKUP_ACTIVE_REMINDERS"
+    }
+  ]
+}
