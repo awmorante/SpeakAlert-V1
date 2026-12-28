@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
 import com.ghostgramlabs.speakalert.alarm.ReminderConditionGate
 import com.ghostgramlabs.speakalert.data.backup.ReminderBackupManager
+import com.ghostgramlabs.speakalert.data.model.ReminderEntity
 import com.ghostgramlabs.speakalert.VoiceReminderApp
 import org.json.JSONObject
 import org.json.JSONArray
@@ -45,11 +46,15 @@ object AutomationConfig {
             val id = task.optString("id")
             require(id.isNotBlank() && ids.add(id)) { "Cada tarea necesita un id único." }
             require(task.optBoolean("enabled", true).not() || task.optString("action") in
-                setOf("SET_REMINDER_SATISFIED", "CLEAR_REMINDER_SATISFIED", "BACKUP_ACTIVE_REMINDERS")) {
+                setOf("SET_REMINDER_SATISFIED", "CLEAR_REMINDER_SATISFIED", "BACKUP_ACTIVE_REMINDERS", "CREATE_REMINDER")) {
                 "Acción no reconocida en tarea $id."
             }
             require(task.optLong("intervalMinutes", 0L) >= 15L) { "La tarea $id necesita intervalMinutes de 15 o más." }
-            if (task.optString("action").contains("REMINDER")) {
+            if (task.optString("action") == "CREATE_REMINDER") {
+                require(task.optLong("triggerAt", 0L) > 0L) { "La tarea $id necesita triggerAt en milisegundos Unix." }
+                require(task.optString("text").isNotBlank()) { "La tarea $id necesita text." }
+            }
+            if (task.optString("action").contains("REMINDER") && task.optString("action") != "CREATE_REMINDER") {
                 require(task.optLong("reminderId", -1L) > 0L) { "La tarea $id necesita un reminderId válido." }
             }
         }
@@ -84,6 +89,28 @@ object AutomationConfig {
                     val reminders = app.container.reminderRepository.getAllActiveReminders()
                     val dest = File(context.filesDir, "automation/speakalert-autobackup.zip")
                     ReminderBackupManager.exportToFile(context, dest, reminders)
+                }
+                "CREATE_REMINDER" -> {
+                    val triggerAt = task.getLong("triggerAt")
+                    val onceKey = "created_${id}_$triggerAt"
+                    if (!p.getBoolean(onceKey, false)) {
+                        require(triggerAt > now - TimeUnit.MINUTES.toMillis(5)) {
+                            "La tarea $id tiene una fecha demasiado antigua."
+                        }
+                        val app = context.applicationContext as VoiceReminderApp
+                        val title = task.optString("title").ifBlank { task.optString("text").take(60) }
+                        val reminderId = app.container.reminderRepository.insertReminder(
+                            ReminderEntity(
+                                title = title,
+                                reminderText = task.getString("text"),
+                                nextTriggerAt = triggerAt
+                            )
+                        )
+                        val created = app.container.reminderRepository.getReminder(reminderId)
+                            ?: throw IllegalStateException("No pude recuperar el recordatorio creado.")
+                        app.container.alarmScheduler.schedule(created)
+                        p.edit().putBoolean(onceKey, true).apply()
+                    }
                 }
             }
             p.edit().putLong("task_last_$id", now).apply()
