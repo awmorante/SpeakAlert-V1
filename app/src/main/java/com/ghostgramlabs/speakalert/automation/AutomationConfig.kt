@@ -89,8 +89,13 @@ object AutomationConfig {
         if (task.has("text")) {
             require(task.optString("text").isNotBlank()) { "La tarea $id tiene text vacío." }
         }
-        if (requireTrigger || task.has("text") || task.has("title")) {
-            require(task.optString("text").isNotBlank()) { "La tarea $id necesita text." }
+        if (requireTrigger) {
+            require(task.optString("text").isNotBlank() || task.optString("audioFile").isNotBlank()) {
+                "La tarea $id necesita text o audioFile."
+            }
+        }
+        if (task.has("audioFile")) {
+            require(task.optString("audioFile").isNotBlank()) { "audioFile no puede estar vacío en tarea $id." }
         }
         if (task.has("recurrenceType")) {
             val type = runCatching { RecurrenceType.valueOf(task.getString("recurrenceType")) }
@@ -131,7 +136,11 @@ object AutomationConfig {
     private fun missedPolicy(task: JSONObject, fallback: MissedPolicy = MissedPolicy.SKIP_TO_NEXT): MissedPolicy =
         if (task.has("missedPolicy")) MissedPolicy.valueOf(task.getString("missedPolicy")) else fallback
 
-    private fun buildReminder(task: JSONObject, existing: ReminderEntity? = null): ReminderEntity {
+    private fun buildReminder(
+        context: Context,
+        task: JSONObject,
+        existing: ReminderEntity? = null
+    ): ReminderEntity {
         val triggerAt = if (task.has("triggerAt")) task.getLong("triggerAt") else
             existing?.nextTriggerAt ?: throw IllegalArgumentException("Falta triggerAt.")
         val text = if (task.has("text")) task.optString("text").takeIf { it.isNotBlank() } else existing?.reminderText
@@ -144,7 +153,18 @@ object AutomationConfig {
         val loop = if (task.has("loopPlayback")) task.optBoolean("loopPlayback") else
             existing?.loopPlayback ?: false
 
-        require(!text.isNullOrBlank()) { "El recordatorio necesita texto o audio." }
+        var audioPath = existing?.audioPath
+        if (task.optBoolean("clearAudio", false)) audioPath = null
+        if (task.has("audioFile")) {
+            val folderUri = treeUri(context) ?: throw IllegalArgumentException("No hay carpeta configurada.")
+            val folder = DocumentFile.fromTreeUri(context, folderUri)
+                ?: throw IllegalArgumentException("No puedo abrir la carpeta configurada.")
+            val audio = folder.findFile(task.getString("audioFile"))
+                ?: throw IllegalArgumentException("No encontré el audio ${task.getString("audioFile")} en la carpeta.")
+            require(audio.isFile) { "audioFile debe señalar un archivo, no una carpeta." }
+            audioPath = audio.uri.toString()
+        }
+        require(!text.isNullOrBlank() || !audioPath.isNullOrBlank()) { "El recordatorio necesita texto o audio." }
         require(triggerAt > 0L) { "triggerAt debe ser una fecha válida." }
         if (type != RecurrenceType.NONE) {
             if (type == RecurrenceType.WEEKLY || type == RecurrenceType.MONTHLY || type == RecurrenceType.CUSTOM) {
@@ -172,6 +192,7 @@ object AutomationConfig {
         return (existing ?: ReminderEntity(nextTriggerAt = finalTrigger)).copy(
             title = title,
             reminderText = text,
+            audioPath = audioPath,
             nextTriggerAt = finalTrigger,
             recurrenceType = type,
             recurrenceJson = json,
@@ -224,11 +245,11 @@ object AutomationConfig {
                     if (previousId > 0L) {
                         val existing = app.container.reminderRepository.getReminder(previousId)
                         if (existing != null) {
-                            val updated = buildReminder(task, existing)
+                            val updated = buildReminder(context, task, existing)
                             app.container.reminderRepository.updateReminder(updated)
                             app.container.alarmScheduler.schedule(updated)
                         } else {
-                            val created = buildReminder(task)
+                            val created = buildReminder(context, task)
                             val newId = app.container.reminderRepository.insertReminder(created)
                             app.container.reminderRepository.getReminder(newId)?.let {
                                 app.container.alarmScheduler.schedule(it)
@@ -236,7 +257,7 @@ object AutomationConfig {
                             p.edit().putLong(createdIdKey, newId).apply()
                         }
                     } else {
-                        val created = buildReminder(task)
+                        val created = buildReminder(context, task)
                         val newId = app.container.reminderRepository.insertReminder(created)
                         app.container.reminderRepository.getReminder(newId)?.let {
                             app.container.alarmScheduler.schedule(it)
@@ -248,7 +269,7 @@ object AutomationConfig {
                     val reminderId = task.getLong("reminderId")
                     val existing = app.container.reminderRepository.getReminder(reminderId)
                         ?: throw IllegalArgumentException("No existe el recordatorio $reminderId.")
-                    val updated = buildReminder(task, existing)
+                    val updated = buildReminder(context, task, existing)
                     app.container.reminderRepository.updateReminder(updated)
                     app.container.alarmScheduler.schedule(updated)
                 }
