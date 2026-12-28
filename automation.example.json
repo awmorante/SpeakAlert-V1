@@ -9,14 +9,22 @@
       "action": "BACKUP_ACTIVE_REMINDERS"
     },
     {
-      "id": "ejemplo-recordatorio",
-      "name": "Recordatorio de ejemplo",
+      "id": "daily-water",
+      "name": "Tomar agua",
       "enabled": true,
       "intervalMinutes": 15,
       "action": "CREATE_REMINDER",
       "triggerAt": 1799600400000,
-      "title": "Recordatorio",
-      "text": "Este mensaje lo va a leer SpeakAlert con su propio sistema de texto a voz."
+      "title": "Agua",
+      "text": "Tomá un vaso de agua.",
+      "recurrenceType": "DAILY",
+      "recurrence": {
+        "endRule": {"type": "NEVER"},
+        "missedPolicy": "SKIP_TO_NEXT"
+      },
+      "loopPlayback": false,
+      "followUpCheckMinutes": 0,
+      "missedPolicy": "SKIP_TO_NEXT"
     }
   ]
 }
