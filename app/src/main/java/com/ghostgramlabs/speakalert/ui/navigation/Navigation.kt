@@ -5,7 +5,8 @@ enum class VoiceReminderScreen {
     AddEdit,
     Details,
     Settings,
-    BatteryOptimizationGuide
+    BatteryOptimizationGuide,
+    Automations
 }
 
 sealed class NavigationDestination(val route: String) {
@@ -18,4 +19,5 @@ sealed class NavigationDestination(val route: String) {
     }
     object Settings : NavigationDestination("settings")
     object BatteryOptimizationGuide : NavigationDestination("settings/battery_optimization_guide")
+    object Automations : NavigationDestination("settings/automations")
 }
