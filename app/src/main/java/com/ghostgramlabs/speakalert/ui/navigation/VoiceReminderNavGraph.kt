@@ -14,6 +14,7 @@ import com.ghostgramlabs.speakalert.ui.addedit.AddEditReminderScreen
 import com.ghostgramlabs.speakalert.ui.details.ReminderDetailsScreen
 import com.ghostgramlabs.speakalert.ui.settings.BatteryOptimizationGuideScreen
 import com.ghostgramlabs.speakalert.ui.settings.SettingsScreen
+import com.ghostgramlabs.speakalert.ui.automation.AutomationScreen
 
 @Composable
 fun VoiceReminderNavGraph(
@@ -109,8 +110,15 @@ fun VoiceReminderNavGraph(
                 onNavigateUp = { navController.popBackStack() },
                 onOpenBatteryOptimizationGuide = {
                     navController.navigate(NavigationDestination.BatteryOptimizationGuide.route)
+                },
+                onOpenAutomations = {
+                    navController.navigate(NavigationDestination.Automations.route)
                 }
             )
+        }
+
+        composable(route = NavigationDestination.Automations.route) {
+            AutomationScreen(onNavigateUp = { navController.popBackStack() })
         }
 
         composable(route = NavigationDestination.BatteryOptimizationGuide.route) {
