@@ -76,7 +76,8 @@ import kotlinx.coroutines.withContext
 fun SettingsScreen(
     viewModel: SettingsViewModel,
     onNavigateUp: () -> Unit,
-    onOpenBatteryOptimizationGuide: () -> Unit
+    onOpenBatteryOptimizationGuide: () -> Unit,
+    onOpenAutomations: () -> Unit
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -1323,6 +1324,21 @@ fun SettingsScreen(
                     packageName = "com.ghostgramlabs.directserve",
                     context = context
                 )
+            }
+
+            Card(
+                modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenAutomations),
+                shape = RoundedCornerShape(18.dp)
+            ) {
+                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.AutoMode, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Programador de tareas", style = MaterialTheme.typography.titleMedium)
+                        Text("Automatizaciones, tareas silenciosas e importación JSON", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Icon(Icons.Default.ChevronRight, contentDescription = null)
+                }
             }
 
             // ============================================================
