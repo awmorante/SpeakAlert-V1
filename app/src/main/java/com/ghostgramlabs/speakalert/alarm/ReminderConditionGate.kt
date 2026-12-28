@@ -19,6 +19,16 @@ object ReminderConditionGate {
         return marker.isFile
     }
 
+    fun setSatisfied(context: Context, reminderId: Long, satisfied: Boolean) {
+        val marker = File(context.filesDir, "automation/skip_${reminderId}.flag")
+        if (satisfied) {
+            marker.parentFile?.mkdirs()
+            marker.writeText("satisfiedAt=${System.currentTimeMillis()}\\n")
+        } else {
+            marker.delete()
+        }
+    }
+
     fun markerPath(context: Context, reminderId: Long): String =
         File(context.filesDir, "automation/skip_${reminderId}.flag").absolutePath
 }
