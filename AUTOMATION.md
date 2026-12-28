@@ -1,52 +1,96 @@
 # SpeakAlert automation manifest
 
-Create a file named **automation.json** in a folder selected inside SpeakAlert.
-The app checks that folder periodically (WorkManager, about every 15 minutes; Android may delay it).
+Create **automation.json** in the Drive folder selected in SpeakAlert. SpeakAlert checks it about every 15 minutes (Android may delay background work). Gemini can create or edit this file; SpeakAlert imports the complete task list and applies changes locally.
 
-The JSON file is a complete desired-state snapshot: importing a new file replaces the previous task list.
-Keep task IDs stable when editing tasks. Removing a task stops its automation; reminders already created remain in SpeakAlert.
+The file is a complete desired-state snapshot. Keep task IDs stable when editing a task. Removing a task stops that automation; reminders already created remain in SpeakAlert.
 
-Supported version: 1
+## Common task fields
 
-Every task needs:
-- `id`: unique stable ID
-- `action`: supported action
-- `intervalMinutes`: check interval, minimum 15
-- `enabled`: optional, defaults to true
-- `name`: optional display name
+- `id`: unique, stable task ID.
+- `action`: action listed below.
+- `intervalMinutes`: minimum 15. Used for recurring background actions; reminder create/update actions run again only when that task's JSON changes.
+- `enabled`: optional, defaults to true.
+- `name`: optional label shown in SpeakAlert.
 
-Supported actions:
+## Reminder fields
+
+- `triggerAt`: date/time in Unix epoch **milliseconds**.
+- `title`: short label shown in the app.
+- `text`: message spoken by SpeakAlert's own text-to-speech.
+- `audioFile`: optional audio filename located beside automation.json in the same Drive folder. When supplied, SpeakAlert uses that file as the reminder audio.
+- `recurrenceType`: `NONE`, `DAILY`, `WEEKLY`, `MONTHLY`, `YEARLY`, or `CUSTOM`.
+- `recurrence`: recurrence rule object (examples below).
+- `missedPolicy`: `SKIP_TO_NEXT` or `FIRE_ON_RESUME`.
+- `loopPlayback`: true/false; repeats playback until stopped.
+- `followUpCheckMinutes`: 0 disables follow-up; a positive number schedules a follow-up check after the reminder fires.
+
+## Actions
+
+- `CREATE_REMINDER`: create a reminder. Requires `triggerAt` and either `text` or `audioFile`. Keep the task ID stable: editing this task updates its already-created reminder instead of creating duplicates.
+- `UPDATE_REMINDER`: partially update an existing reminder. Requires `reminderId`; include only fields to change. Supports the reminder fields above.
+- `DELETE_REMINDER`: cancel and delete a reminder. Requires `reminderId`.
+- `COMPLETE_REMINDER`: mark a reminder completed and cancel its pending alarm. Requires `reminderId`.
 - `BACKUP_ACTIVE_REMINDERS`: updates the private backup ZIP.
-- `SET_REMINDER_SATISFIED`: silently marks a reminder satisfied (requires `reminderId`).
-- `CLEAR_REMINDER_SATISFIED`: clears that marker (requires `reminderId`).
-- `CREATE_REMINDER`: creates a normal SpeakAlert reminder and schedules its alarm. Requires `triggerAt` (Unix epoch milliseconds) and `text`; optional `title`. It is idempotent for the same task ID and triggerAt, so repeated syncs won't create duplicates.
+- `SET_REMINDER_SATISFIED`: silently marks a reminder satisfied. Requires `reminderId`.
+- `CLEAR_REMINDER_SATISFIED`: clears that condition marker. Requires `reminderId`.
 
-Example:
+## Recurrence rule examples
+
+The `recurrence` value is a JSON object:
+- Daily: `{"endRule":{"type":"NEVER"},"missedPolicy":"SKIP_TO_NEXT"}`
+- Weekly: `{"daysOfWeek":[1,3,5],"endRule":{"type":"NEVER"},"missedPolicy":"SKIP_TO_NEXT"}` (1=Monday ... 7=Sunday).
+- Monthly: `{"variant":"DAY_OF_MONTH","daysOfMonth":[5,20],"endRule":{"type":"NEVER"},"missedPolicy":"SKIP_TO_NEXT"}`; or `"variant":"LAST_DAY"`.
+- Yearly: `{"endRule":{"type":"NEVER"},"missedPolicy":"SKIP_TO_NEXT"}`.
+- Custom: `{"interval":2,"unit":"WEEKS","endRule":{"type":"NEVER"},"missedPolicy":"SKIP_TO_NEXT"}`. Units: `MINUTES`, `HOURS`, `DAYS`, `WEEKS`, `MONTHS`, `YEARS`.
+
+End rules:
+- Never: `{"type":"NEVER"}`
+- Until a date: `{"type":"UNTIL_DATE","endDateMillis":1799600400000}`
+- After a number of occurrences: `{"type":"AFTER_OCCURRENCES","count":8}`
+
+## Complete example
+
 ```json
 {
   "version": 1,
   "tasks": [
     {
-      "id": "backup",
-      "name": "Backup",
-      "enabled": true,
-      "intervalMinutes": 120,
-      "action": "BACKUP_ACTIVE_REMINDERS"
-    },
-    {
-      "id": "turno-medico-2027-01-10",
-      "name": "Recordatorio de turno",
+      "id": "daily-water",
+      "name": "Tomar agua",
       "enabled": true,
       "intervalMinutes": 15,
       "action": "CREATE_REMINDER",
       "triggerAt": 1799600400000,
-      "title": "Turno",
-      "text": "Tenés un turno. Prepará lo necesario."
+      "title": "Agua",
+      "text": "Tomá un vaso de agua.",
+      "recurrenceType": "DAILY",
+      "recurrence": {
+        "endRule": {"type": "NEVER"},
+        "missedPolicy": "SKIP_TO_NEXT"
+      },
+      "loopPlayback": false,
+      "followUpCheckMinutes": 0
+    },
+    {
+      "id": "weekly-monday-friday",
+      "name": "Recordatorio semanal",
+      "enabled": true,
+      "intervalMinutes": 15,
+      "action": "CREATE_REMINDER",
+      "triggerAt": 1799600400000,
+      "title": "Preparar la semana",
+      "text": "Revisá tus pendientes.",
+      "recurrenceType": "WEEKLY",
+      "recurrence": {
+        "daysOfWeek": [1, 5],
+        "endRule": {"type": "NEVER"},
+        "missedPolicy": "SKIP_TO_NEXT"
+      }
     }
   ]
 }
 ```
 
-`triggerAt` is milliseconds since 1970-01-01T00:00:00Z. Generate it from an ISO-8601 date/time with an explicit timezone (for example, `2027-01-10T09:00:00-03:00`).
-The app uses its existing Android alarm/TTS/notification path; no separate MP3 is needed.
-Only supported actions are executed. The JSON cannot run shell commands, Python, or arbitrary code.
+Generate `triggerAt` from an ISO-8601 date/time with an explicit timezone, for example `2027-01-10T09:00:00-03:00`, and convert it to Unix milliseconds.
+
+SpeakAlert uses its existing Android alarm, notification, audio and TTS path. The JSON does not run shell commands, Python, or arbitrary code.
