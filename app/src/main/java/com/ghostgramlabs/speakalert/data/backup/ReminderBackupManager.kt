@@ -72,10 +72,20 @@ object ReminderBackupManager {
         val skippedExpired: Int
     )
 
-    /** Writes [reminders] to [uri]; returns how many were written. */
+    /** Writes [reminders] to a user-selected document; returns how many were written. */
     fun export(context: Context, uri: Uri, reminders: List<ReminderEntity>): Int {
         val output = context.contentResolver.openOutputStream(uri, "wt")
             ?: throw IllegalStateException("Cannot open backup destination")
+        return writeBackup(context, output, reminders)
+    }
+
+    /** Writes an automatic backup into app-private storage without opening a file picker. */
+    fun exportToFile(context: Context, file: File, reminders: List<ReminderEntity>): Int {
+        file.parentFile?.mkdirs()
+        return writeBackup(context, file.outputStream(), reminders)
+    }
+
+    private fun writeBackup(context: Context, output: java.io.OutputStream, reminders: List<ReminderEntity>): Int {
         ZipOutputStream(output.buffered()).use { zip ->
             // Audio is written before backup.json: whether a chosen file is still readable is only
             // known once it is opened, and the JSON must list exactly the entries that exist.
@@ -95,9 +105,6 @@ object ReminderBackupManager {
                     missedPolicy = reminder.missedPolicy.name,
                     loopPlayback = reminder.loopPlayback,
                     followUpCheckMinutes = reminder.followUpCheckMinutes,
-                    // An unreadable chosen file keeps its reference, so the restored reminder
-                    // reports its audio as unavailable just like the original instead of
-                    // silently turning into a text-only reminder.
                     audioUri = source?.takeIf { audioEntry == null && isContentUri(it) }
                 )
             }
