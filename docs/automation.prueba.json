@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "tasks": [
+    {
+      "id": "prueba-tts",
+      "action": "CREATE_REMINDER",
+      "intervalMinutes": 15,
+      "triggerAt": 1799006400000,
+      "title": "Pendientes",
+      "text": "Pendiente: revisar notas y marcar si quedó resuelto.",
+      "followUpCheckMinutes": 10
+    },
+    {
+      "id": "prueba-cada-15",
+      "action": "CREATE_REMINDER",
+      "intervalMinutes": 15,
+      "triggerAt": 1799007300000,
+      "title": "Chequeo",
+      "text": "Chequeo de audio.",
+      "recurrenceType": "CUSTOM",
+      "recurrence": {
+        "interval": 15,
+        "unit": "MINUTES",
+        "endRule": {
+          "type": "AFTER_OCCURRENCES",
+          "count": 4
+        },
+        "missedPolicy": "SKIP_TO_NEXT"
+      }
+    }
+  ]
+}

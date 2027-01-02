@@ -10,9 +10,11 @@ import com.ghostgramlabs.speakalert.data.model.ReminderEntity
 import com.ghostgramlabs.speakalert.domain.RecurrenceUtils
 import com.ghostgramlabs.speakalert.domain.models.MissedPolicy
 import com.ghostgramlabs.speakalert.domain.models.RecurrenceType
+import com.ghostgramlabs.speakalert.util.FileLogger
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.concurrent.CancellationException
 import java.util.concurrent.TimeUnit
 
 object AutomationConfig {
@@ -211,6 +213,7 @@ object AutomationConfig {
         val now = System.currentTimeMillis()
         val app = context.applicationContext as VoiceReminderApp
         var ran = 0
+        val failures = mutableListOf<String>()
         for (i in 0 until tasks.length()) {
             val task = tasks.getJSONObject(i)
             if (!task.optBoolean("enabled", true)) continue
@@ -229,25 +232,35 @@ object AutomationConfig {
                 continue
             }
 
-            when (action) {
-                "SET_REMINDER_SATISFIED" ->
-                    ReminderConditionGate.setSatisfied(context, task.getLong("reminderId"), true)
-                "CLEAR_REMINDER_SATISFIED" ->
-                    ReminderConditionGate.setSatisfied(context, task.getLong("reminderId"), false)
-                "BACKUP_ACTIVE_REMINDERS" -> {
-                    val reminders = app.container.reminderRepository.getAllActiveReminders()
-                    val dest = File(context.filesDir, "automation/speakalert-autobackup.zip")
-                    ReminderBackupManager.exportToFile(context, dest, reminders)
-                }
-                "CREATE_REMINDER" -> {
-                    val createdIdKey = "created_reminder_$id"
-                    val previousId = p.getLong(createdIdKey, 0L)
-                    if (previousId > 0L) {
-                        val existing = app.container.reminderRepository.getReminder(previousId)
-                        if (existing != null) {
-                            val updated = buildReminder(context, task, existing)
-                            app.container.reminderRepository.updateReminder(updated)
-                            app.container.alarmScheduler.schedule(updated)
+            // Una tarea con error no debe frenar a las que vienen después.
+            try {
+                when (action) {
+                    "SET_REMINDER_SATISFIED" ->
+                        ReminderConditionGate.setSatisfied(context, task.getLong("reminderId"), true)
+                    "CLEAR_REMINDER_SATISFIED" ->
+                        ReminderConditionGate.setSatisfied(context, task.getLong("reminderId"), false)
+                    "BACKUP_ACTIVE_REMINDERS" -> {
+                        val reminders = app.container.reminderRepository.getAllActiveReminders()
+                        val dest = File(context.filesDir, "automation/speakalert-autobackup.zip")
+                        ReminderBackupManager.exportToFile(context, dest, reminders)
+                    }
+                    "CREATE_REMINDER" -> {
+                        val createdIdKey = "created_reminder_$id"
+                        val previousId = p.getLong(createdIdKey, 0L)
+                        if (previousId > 0L) {
+                            val existing = app.container.reminderRepository.getReminder(previousId)
+                            if (existing != null) {
+                                val updated = buildReminder(context, task, existing)
+                                app.container.reminderRepository.updateReminder(updated)
+                                app.container.alarmScheduler.schedule(updated)
+                            } else {
+                                val created = buildReminder(context, task)
+                                val newId = app.container.reminderRepository.insertReminder(created)
+                                app.container.reminderRepository.getReminder(newId)?.let {
+                                    app.container.alarmScheduler.schedule(it)
+                                }
+                                p.edit().putLong(createdIdKey, newId).apply()
+                            }
                         } else {
                             val created = buildReminder(context, task)
                             val newId = app.container.reminderRepository.insertReminder(created)
@@ -256,46 +269,47 @@ object AutomationConfig {
                             }
                             p.edit().putLong(createdIdKey, newId).apply()
                         }
-                    } else {
-                        val created = buildReminder(context, task)
-                        val newId = app.container.reminderRepository.insertReminder(created)
-                        app.container.reminderRepository.getReminder(newId)?.let {
-                            app.container.alarmScheduler.schedule(it)
+                    }
+                    "UPDATE_REMINDER" -> {
+                        val reminderId = task.getLong("reminderId")
+                        val existing = app.container.reminderRepository.getReminder(reminderId)
+                            ?: throw IllegalArgumentException("No existe el recordatorio $reminderId.")
+                        val updated = buildReminder(context, task, existing)
+                        app.container.reminderRepository.updateReminder(updated)
+                        app.container.alarmScheduler.schedule(updated)
+                    }
+                    "DELETE_REMINDER" -> {
+                        val reminderId = task.getLong("reminderId")
+                        app.container.reminderRepository.getReminder(reminderId)?.let {
+                            app.container.alarmScheduler.cancel(it)
+                            app.container.reminderRepository.deleteReminder(it)
                         }
-                        p.edit().putLong(createdIdKey, newId).apply()
+                    }
+                    "COMPLETE_REMINDER" -> {
+                        val reminderId = task.getLong("reminderId")
+                        app.container.reminderRepository.getReminder(reminderId)?.let {
+                            app.container.alarmScheduler.cancel(it)
+                            app.container.reminderRepository.updateReminder(
+                                it.copy(isCompleted = true, completedAt = now, snoozeUntil = null)
+                            )
+                        }
                     }
                 }
-                "UPDATE_REMINDER" -> {
-                    val reminderId = task.getLong("reminderId")
-                    val existing = app.container.reminderRepository.getReminder(reminderId)
-                        ?: throw IllegalArgumentException("No existe el recordatorio $reminderId.")
-                    val updated = buildReminder(context, task, existing)
-                    app.container.reminderRepository.updateReminder(updated)
-                    app.container.alarmScheduler.schedule(updated)
-                }
-                "DELETE_REMINDER" -> {
-                    val reminderId = task.getLong("reminderId")
-                    app.container.reminderRepository.getReminder(reminderId)?.let {
-                        app.container.alarmScheduler.cancel(it)
-                        app.container.reminderRepository.deleteReminder(it)
-                    }
-                }
-                "COMPLETE_REMINDER" -> {
-                    val reminderId = task.getLong("reminderId")
-                    app.container.reminderRepository.getReminder(reminderId)?.let {
-                        app.container.alarmScheduler.cancel(it)
-                        app.container.reminderRepository.updateReminder(
-                            it.copy(isCompleted = true, completedAt = now, snoozeUntil = null)
-                        )
-                    }
-                }
-            }
 
-            p.edit()
-                .putLong("task_last_$id", now)
-                .putString("task_hash_$id", taskHash)
-                .apply()
-            ran++
+                p.edit()
+                    .putLong("task_last_$id", now)
+                    .putString("task_hash_$id", taskHash)
+                    .apply()
+                ran++
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failures += "$id: ${e.message}"
+                FileLogger.logError("AUTOMATION", "Task $id failed", e)
+            }
+        }
+        if (failures.isNotEmpty()) {
+            throw IllegalArgumentException("Tareas con error: ${failures.joinToString("; ")}")
         }
         return ran
     }

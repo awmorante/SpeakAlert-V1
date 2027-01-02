@@ -50,6 +50,8 @@ android {
             signingConfig = signingConfigs.getByName("release")
         }
         debug {
+            applicationIdSuffix = ".ani"
+            versionNameSuffix = "-ani1"
             buildConfigField("boolean", "SHOW_DEBUG_OPTIONS", "true")
         }
     }

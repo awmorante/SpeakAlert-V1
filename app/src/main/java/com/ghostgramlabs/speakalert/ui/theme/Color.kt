@@ -6,10 +6,10 @@ import androidx.compose.ui.graphics.Color
 // feels familiar to existing users.
 
 // Light theme
-val PrimaryLight = Color(0xFF4759C7)
+val PrimaryLight = Color(0xFFC2410C)
 val OnPrimaryLight = Color(0xFFFFFFFF)
-val PrimaryContainerLight = Color(0xFFE4E8FF)
-val OnPrimaryContainerLight = Color(0xFF1B255A)
+val PrimaryContainerLight = Color(0xFFFFDBC9)
+val OnPrimaryContainerLight = Color(0xFF3A1200)
 
 val SecondaryLight = Color(0xFFB86C47)
 val OnSecondaryLight = Color(0xFFFFFFFF)
@@ -37,10 +37,10 @@ val OutlineLight = Color(0xFFD3D9E6)
 val OutlineVariantLight = Color(0xFFE4E8F0)
 
 // Dark theme
-val PrimaryDark = Color(0xFFB8C3FF)
-val OnPrimaryDark = Color(0xFF202B6A)
-val PrimaryContainerDark = Color(0xFF2F3C8E)
-val OnPrimaryContainerDark = Color(0xFFE3E7FF)
+val PrimaryDark = Color(0xFFFF9A5C)
+val OnPrimaryDark = Color(0xFF4A1800)
+val PrimaryContainerDark = Color(0xFF8A3000)
+val OnPrimaryContainerDark = Color(0xFFFFDBC9)
 
 val SecondaryDark = Color(0xFFF0B78E)
 val OnSecondaryDark = Color(0xFF583111)
